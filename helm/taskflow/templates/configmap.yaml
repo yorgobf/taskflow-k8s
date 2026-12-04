@@ -1,0 +1,15 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "taskflow.fullname" . }}-config
+  labels:
+    {{- include "taskflow.labels" . | nindent 4 }}
+data:
+  APP_ENV: {{ .Values.config.appEnv | quote }}
+  DB_HOST: {{ include "taskflow.fullname" . }}-postgres
+  DB_PORT: {{ .Values.database.service.port | quote }}
+  DB_NAME: {{ .Values.config.dbName | quote }}
+  BACKEND_URL: "http://{{ include "taskflow.fullname" . }}-backend.{{ .Release.Namespace }}.svc.cluster.local:{{ .Values.backend.service.port }}"
+  {{- range $key, $value := .Values.env }}
+  {{ $key }}: {{ $value | quote }}
+  {{- end }}

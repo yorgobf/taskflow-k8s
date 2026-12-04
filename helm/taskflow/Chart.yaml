@@ -1,0 +1,9 @@
+apiVersion: v2
+name: taskflow
+description: TaskFlow task manager – React frontend, Express backend and PostgreSQL
+type: application
+version: 0.1.0          # chart version
+appVersion: "1.0"       # default application (image) version
+keywords: [taskflow, react, express, postgresql]
+maintainers:
+  - name: yorgobf

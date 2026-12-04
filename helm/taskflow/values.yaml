@@ -1,0 +1,74 @@
+# Default values for the TaskFlow chart.
+# Override with:  helm upgrade --install taskflow ./helm/taskflow -f my-values.yaml
+#            or:  --set backend.image.tag=1.1
+
+# ---------- Number of replicas (frontend and backend) ----------
+replicaCount: 3
+
+# ---------- Frontend (React + Nginx) ----------
+frontend:
+  image:
+    repository: yorgobf/taskflow-frontend
+    tag: "1.0"
+    pullPolicy: IfNotPresent
+  replicas: null            # null = use replicaCount
+  service:
+    type: NodePort          # ClusterIP | NodePort | LoadBalancer
+    port: 80
+    nodePort: null          # e.g. 30090; null = Kubernetes picks one
+  resources:
+    requests: { cpu: 20m, memory: 32Mi }
+    limits: { memory: 128Mi }
+
+# ---------- Backend (Express API) ----------
+backend:
+  image:
+    repository: yorgobf/taskflow-backend
+    tag: "1.0"
+    pullPolicy: IfNotPresent
+  replicas: null            # null = use replicaCount
+  service:
+    type: ClusterIP
+    port: 4000
+  resources:
+    requests: { cpu: 50m, memory: 64Mi }
+    limits: { memory: 256Mi }
+
+# ---------- Database (PostgreSQL) ----------
+database:
+  image:
+    repository: postgres
+    tag: "16-alpine"
+  service:
+    type: ClusterIP
+    port: 5432
+  persistence:
+    size: 1Gi
+    storageClass: ""        # "" = the cluster's default StorageClass
+  resources:
+    requests: { cpu: 100m, memory: 128Mi }
+    limits: { memory: 512Mi }
+
+# ---------- Ingress ----------
+ingress:
+  enabled: true
+  className: ""             # "" = default class (minikube: nginx, K3s: traefik)
+  host: helm.taskflow.local
+  annotations: {}
+
+# ---------- Application configuration (ConfigMap) ----------
+config:
+  appEnv: production
+  dbName: taskdb
+
+# ---------- Extra environment variables for the backend (ConfigMap) ----------
+env:
+  LOG_LEVEL: info
+  TZ: Asia/Beirut
+
+# ---------- Secrets (Secret) ----------
+# Demo defaults. Override at install time instead of committing real values:
+#   --set secrets.dbPassword=...
+secrets:
+  dbUser: taskflow
+  dbPassword: change-me-please
