@@ -1,0 +1,48 @@
+services:
+  # ---------- Database ----------
+  db:
+    image: postgres:16-alpine
+    container_name: taskflow-db
+    environment:
+      POSTGRES_USER: ${DB_USER:-postgres}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
+      POSTGRES_DB: ${DB_NAME:-taskdb}
+    volumes:
+      - db-data:/var/lib/postgresql/data   # keeps data when containers are recreated
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-taskdb}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+    # No "ports:" – the database is only reachable from inside the Docker network
+
+  # ---------- Backend (Express API) ----------
+  backend:
+    build: ./backend
+    image: taskflow-backend:1.0
+    container_name: taskflow-backend
+    environment:
+      DB_HOST: db
+      DB_PORT: 5432
+      DB_USER: ${DB_USER:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+      DB_NAME: ${DB_NAME:-taskdb}
+    depends_on:
+      db:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # ---------- Frontend (React + Nginx) ----------
+  frontend:
+    build: ./frontend
+    image: taskflow-frontend:1.0
+    container_name: taskflow-frontend
+    ports:
+      - "80:80"        # open http://localhost
+    depends_on:
+      - backend
+    restart: unless-stopped
+
+volumes:
+  db-data:
