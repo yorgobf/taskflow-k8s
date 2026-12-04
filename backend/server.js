@@ -1,3 +1,4 @@
+const os = require('os');
 const express = require('express');
 const { Pool } = require('pg');
 
@@ -5,6 +6,8 @@ const app = express();
 app.use(express.json());
 
 const PORT = Number(process.env.PORT) || 4000;
+const APP_ENV = process.env.APP_ENV || 'development';
+const APP_VERSION = process.env.APP_VERSION || 'dev';
 const PRIORITIES = ['low', 'medium', 'high'];
 
 // Database connection settings come from environment variables
@@ -53,6 +56,18 @@ app.get('/api/health', async (req, res) => {
   } catch {
     res.status(500).json({ status: 'error', database: 'disconnected' });
   }
+});
+
+// Instance info – shows which container/Pod answered and its configuration.
+// Useful to see load balancing across replicas and ConfigMap values.
+app.get('/api/info', (req, res) => {
+  res.json({
+    hostname: os.hostname(),
+    environment: APP_ENV,
+    version: APP_VERSION,
+    dbHost: pool.options.host,
+    dbName: pool.options.database,
+  });
 });
 
 // List tasks (optional filter: ?status=pending | completed)
@@ -168,7 +183,9 @@ app.use((err, req, res, next) => {
 
 initDb()
   .then(() => {
-    app.listen(PORT, () => console.log(`TaskFlow API running on port ${PORT}`));
+    app.listen(PORT, () =>
+      console.log(`TaskFlow API ${APP_VERSION} (${APP_ENV}) running on port ${PORT}`)
+    );
   })
   .catch((err) => {
     console.error(err.message);

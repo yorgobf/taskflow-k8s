@@ -16,8 +16,17 @@ FROM nginx:alpine
 # Install the latest security patches for the base OS packages
 RUN apk upgrade --no-cache
 
-# Our Nginx config (serves React + forwards /api to the backend)
-COPY nginx.conf /etc/nginx/conf.d/default.conf
+# Nginx config template (serves React + forwards /api to the backend).
+# Filled in at container start from environment variables.
+COPY templates/ /etc/nginx/templates/
+
+# Defaults – override with -e / Compose / Kubernetes ConfigMap
+#   BACKEND_URL: Docker Compose service name. In Kubernetes use the full DNS
+#   name (e.g. http://backend.m2-project.svc.cluster.local:4000) because the
+#   nginx resolver does not use the resolv.conf search domains.
+ENV BACKEND_URL=http://backend:4000 \
+    NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 \
+    NGINX_ENVSUBST_FILTER=^(BACKEND_URL|NGINX_LOCAL_RESOLVERS)$
 
 # Only the built static files are copied – no Node.js in the final image
 COPY --from=build /app/dist /usr/share/nginx/html
