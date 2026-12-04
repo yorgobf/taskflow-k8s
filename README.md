@@ -85,6 +85,11 @@ open http://localhost
 docker compose down                  # data is kept in the db-data volume
 ```
 
+> **502 errors / `password authentication failed` in the backend logs?** PostgreSQL
+> only applies `DB_PASSWORD` when the volume is first created. If you change the
+> password afterwards, reset the volume (this deletes the data):
+> `docker compose down -v && docker compose up -d`
+
 - **Container communication:** all services share the `taskflow` network. The backend reaches the database at `db:5432`, and Nginx forwards `/api` to `http://backend:4000` (the `BACKEND_URL` variable).
 - **Persistent storage:** the named volume `db-data` is mounted at `/var/lib/postgresql/data`.
 - **Environment variables:** `DB_*`, `APP_ENV` and `BACKEND_URL`, read from `.env`.
