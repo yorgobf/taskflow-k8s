@@ -8,7 +8,7 @@ replicaCount: 3
 # ---------- Frontend (React + Nginx) ----------
 frontend:
   image:
-    repository: yorgobf/taskflow-frontend
+    repository: yorgoboufayad/taskflow-frontend
     tag: "1.0"
     pullPolicy: IfNotPresent
   replicas: null            # null = use replicaCount
@@ -23,7 +23,7 @@ frontend:
 # ---------- Backend (Express API) ----------
 backend:
   image:
-    repository: yorgobf/taskflow-backend
+    repository: yorgoboufayad/taskflow-backend
     tag: "1.0"
     pullPolicy: IfNotPresent
   replicas: null            # null = use replicaCount

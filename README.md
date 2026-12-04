@@ -6,8 +6,8 @@ TaskFlow is a task manager built in assignments 1 and 2:
 
 | Tier | Technology | Image |
 |---|---|---|
-| Frontend | React (Vite) served by Nginx, which forwards `/api` to the backend | `yorgobf/taskflow-frontend` |
-| Backend | Node.js + Express REST API (port 4000) | `yorgobf/taskflow-backend` |
+| Frontend | React (Vite) served by Nginx, which forwards `/api` to the backend | `yorgoboufayad/taskflow-frontend` |
+| Backend | Node.js + Express REST API (port 4000) | `yorgoboufayad/taskflow-backend` |
 | Database | PostgreSQL 16 with a persistent volume | `postgres:16-alpine` |
 
 ```
@@ -97,12 +97,12 @@ docker compose down                  # data is kept in the db-data volume
 Build two versions (multi-arch, so they also run on ARM machines and VMs) and push them to Docker Hub:
 
 ```bash
-docker login -u yorgobf
+docker login -u yorgoboufayad
 docker buildx create --use --name multi 2>/dev/null || docker buildx use multi
 for v in 1.0 1.1; do
   for s in backend frontend; do
     docker buildx build --platform linux/amd64,linux/arm64 \
-      --build-arg APP_VERSION=$v -t yorgobf/taskflow-$s:$v --push ./$s
+      --build-arg APP_VERSION=$v -t yorgoboufayad/taskflow-$s:$v --push ./$s
   done
 done
 ```
@@ -234,8 +234,8 @@ kubectl rollout restart deployment backend -n m2-project
 ## 8. Rolling updates and rollbacks
 
 ```bash
-kubectl set image deployment/backend  backend=yorgobf/taskflow-backend:1.1   -n m2-project
-kubectl set image deployment/frontend frontend=yorgobf/taskflow-frontend:1.1 -n m2-project
+kubectl set image deployment/backend  backend=yorgoboufayad/taskflow-backend:1.1   -n m2-project
+kubectl set image deployment/frontend frontend=yorgoboufayad/taskflow-frontend:1.1 -n m2-project
 kubectl annotate deployment/backend  kubernetes.io/change-cause="update to 1.1" -n m2-project
 kubectl annotate deployment/frontend kubernetes.io/change-cause="update to 1.1" -n m2-project
 
@@ -311,7 +311,7 @@ Repository settings (**Settings → Secrets and variables → Actions**):
 
 | Name | Type | Value |
 |---|---|---|
-| `DOCKERHUB_USERNAME` | secret | `yorgobf` |
+| `DOCKERHUB_USERNAME` | secret | `yorgoboufayad` |
 | `DOCKERHUB_TOKEN` | secret | Docker Hub access token (Account settings → Personal access tokens, Read & Write) |
 | `DB_PASSWORD` | secret | database password for the self-hosted deploy |
 | `DEPLOY_SELF_HOSTED` | variable | `true` to enable the deploy job |
