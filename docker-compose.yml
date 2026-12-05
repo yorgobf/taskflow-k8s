@@ -1,48 +1,65 @@
+# TaskFlow – local run with Docker Compose.
+#   docker compose up -d --build      build images locally and start
+#   docker compose push               push the images to Docker Hub
+# Settings come from .env (copy .env.example).
+
 services:
   # ---------- Database ----------
   db:
     image: postgres:16-alpine
-    container_name: taskflow-db
     environment:
       POSTGRES_USER: ${DB_USER:-postgres}
       POSTGRES_PASSWORD: ${DB_PASSWORD:-postgres}
       POSTGRES_DB: ${DB_NAME:-taskdb}
     volumes:
-      - db-data:/var/lib/postgresql/data   # keeps data when containers are recreated
+      - db-data:/var/lib/postgresql/data   # persistent storage: survives container re-creation
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${DB_USER:-postgres} -d ${DB_NAME:-taskdb}"]
       interval: 5s
       timeout: 3s
       retries: 10
     restart: unless-stopped
+    networks: [taskflow]
     # No "ports:" – the database is only reachable from inside the Docker network
 
   # ---------- Backend (Express API) ----------
   backend:
-    build: ./backend
-    image: taskflow-backend:1.0
-    container_name: taskflow-backend
+    build:
+      context: ./backend
+      args:
+        APP_VERSION: ${TAG:-1.0}
+    image: ${DOCKERHUB_USER:-yorgobf}/taskflow-backend:${TAG:-1.0}
     environment:
-      DB_HOST: db
+      DB_HOST: db                      # service name = DNS name on the network
       DB_PORT: 5432
       DB_USER: ${DB_USER:-postgres}
       DB_PASSWORD: ${DB_PASSWORD:-postgres}
       DB_NAME: ${DB_NAME:-taskdb}
+      APP_ENV: ${APP_ENV:-development}
     depends_on:
       db:
         condition: service_healthy
     restart: unless-stopped
+    networks: [taskflow]
 
   # ---------- Frontend (React + Nginx) ----------
   frontend:
-    build: ./frontend
-    image: taskflow-frontend:1.0
-    container_name: taskflow-frontend
+    build:
+      context: ./frontend
+      args:
+        APP_VERSION: ${TAG:-1.0}
+    image: ${DOCKERHUB_USER:-yorgobf}/taskflow-frontend:${TAG:-1.0}
+    environment:
+      BACKEND_URL: http://backend:4000 # Nginx forwards /api here
     ports:
       - "80:80"        # open http://localhost
     depends_on:
       - backend
     restart: unless-stopped
+    networks: [taskflow]
+
+networks:
+  taskflow:
 
 volumes:
   db-data:

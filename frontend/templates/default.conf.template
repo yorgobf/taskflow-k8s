@@ -1,0 +1,35 @@
+# Nginx config template. The official nginx image runs envsubst on this file at
+# startup and writes the result to /etc/nginx/conf.d/default.conf.
+#
+#   ${BACKEND_URL}            where /api is forwarded (set by Compose / ConfigMap)
+#   ${NGINX_LOCAL_RESOLVERS}  DNS servers read from /etc/resolv.conf at startup:
+#                             127.0.0.11 in Docker, the kube-dns IP in Kubernetes
+server {
+    listen 80;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    # Resolve the backend name at request time (not only at startup) so the
+    # frontend can start before the backend and follows backend Pod changes.
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=10s ipv6=off;
+
+    # Simple liveness/readiness endpoint for Kubernetes probes
+    location = /healthz {
+        access_log off;
+        default_type text/plain;
+        return 200 "ok\n";
+    }
+
+    # Forward API calls to the backend
+    location /api/ {
+        set $backend ${BACKEND_URL};
+        proxy_pass $backend;
+        proxy_set_header Host $host;
+        proxy_set_header X-Real-IP $remote_addr;
+    }
+
+    # React Router: send unknown paths (e.g. /tasks) to index.html
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+}

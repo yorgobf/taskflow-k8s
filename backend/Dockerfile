@@ -20,7 +20,10 @@ COPY . .
 # Run as the non-root "node" user (security best practice)
 USER node
 
-ENV PORT=4000
+# Version reported by /api/info (set at build time: --build-arg APP_VERSION=1.1)
+ARG APP_VERSION=dev
+ENV PORT=4000 \
+    APP_VERSION=$APP_VERSION
 EXPOSE 4000
 
 CMD ["node", "server.js"]
