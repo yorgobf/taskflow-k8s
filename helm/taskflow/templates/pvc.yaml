@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ include "taskflow.fullname" . }}-postgres-pvc
+  labels:
+    {{- include "taskflow.labels" . | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep   # don't delete the data on "helm uninstall"
+spec:
+  accessModes: ["ReadWriteOnce"]
+  {{- with .Values.database.persistence.storageClass }}
+  storageClassName: {{ . }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ .Values.database.persistence.size }}
