@@ -28,7 +28,7 @@ services:
       context: ./backend
       args:
         APP_VERSION: ${TAG:-1.0}
-    image: ${DOCKERHUB_USER:-yorgobf}/taskflow-backend:${TAG:-1.0}
+    image: ${DOCKERHUB_USER:-yorgoboufayad}/taskflow-backend:${TAG:-1.0}
     environment:
       DB_HOST: db                      # service name = DNS name on the network
       DB_PORT: 5432
@@ -48,7 +48,7 @@ services:
       context: ./frontend
       args:
         APP_VERSION: ${TAG:-1.0}
-    image: ${DOCKERHUB_USER:-yorgobf}/taskflow-frontend:${TAG:-1.0}
+    image: ${DOCKERHUB_USER:-yorgoboufayad}/taskflow-frontend:${TAG:-1.0}
     environment:
       BACKEND_URL: http://backend:4000 # Nginx forwards /api here
     ports:

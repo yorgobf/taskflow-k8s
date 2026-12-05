@@ -20,7 +20,7 @@ spec:
     spec:
       containers:
         - name: backend
-          image: yorgobf/taskflow-backend:1.0
+          image: yorgoboufayad/taskflow-backend:1.0
           imagePullPolicy: IfNotPresent
           ports:
             - containerPort: 4000
