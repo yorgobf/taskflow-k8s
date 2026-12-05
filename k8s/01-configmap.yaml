@@ -1,0 +1,14 @@
+# Non-secret configuration, injected into the Pods as environment variables.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: taskflow-config
+  namespace: m2-project
+data:
+  APP_ENV: "production"
+  # Backend -> database: the "postgres" Service name is the DNS name
+  DB_HOST: "postgres"
+  DB_PORT: "5432"
+  DB_NAME: "taskdb"
+  # Frontend (Nginx) -> backend: full DNS name of the "backend" Service
+  BACKEND_URL: "http://backend.m2-project.svc.cluster.local:4000"

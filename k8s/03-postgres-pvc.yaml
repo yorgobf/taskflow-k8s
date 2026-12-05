@@ -1,0 +1,12 @@
+# Persistent storage for PostgreSQL. Uses the cluster's default StorageClass
+# (minikube: "standard", K3s: "local-path").
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: postgres-pvc
+  namespace: m2-project
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi

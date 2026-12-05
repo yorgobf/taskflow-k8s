@@ -1,0 +1,61 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: backend
+  namespace: m2-project
+  labels: { app: backend, tier: api }
+spec:
+  replicas: 3
+  revisionHistoryLimit: 10
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1            # at most 1 extra Pod during an update
+      maxUnavailable: 0      # never go below the desired number of replicas
+  selector:
+    matchLabels: { app: backend }
+  template:
+    metadata:
+      labels: { app: backend, tier: api }
+    spec:
+      containers:
+        - name: backend
+          image: yorgobf/taskflow-backend:1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 4000
+          # ConfigMap -> environment variables (APP_ENV, DB_HOST, DB_PORT, DB_NAME, ...)
+          envFrom:
+            - configMapRef:
+                name: taskflow-config
+          # Secret -> environment variables
+          env:
+            - name: DB_USER
+              valueFrom:
+                secretKeyRef: { name: taskflow-secret, key: DB_USER }
+            - name: DB_PASSWORD
+              valueFrom:
+                secretKeyRef: { name: taskflow-secret, key: DB_PASSWORD }
+          readinessProbe:          # only receive traffic when the DB is reachable
+            httpGet: { path: /api/health, port: 4000 }
+            initialDelaySeconds: 3
+            periodSeconds: 5
+          livenessProbe:           # restart the container if the process hangs
+            httpGet: { path: /api/info, port: 4000 }
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits:   { memory: 256Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: backend
+  namespace: m2-project
+spec:
+  type: ClusterIP
+  selector: { app: backend }
+  ports:
+    - port: 4000
+      targetPort: 4000
