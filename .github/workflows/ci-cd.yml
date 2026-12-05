@@ -1,0 +1,161 @@
+# CI/CD pipeline for TaskFlow
+#
+#   Pull request  -> lint the Helm chart, validate the manifests, build the images (no push)
+#   Push to main  -> build + push images to Docker Hub, deploy with Helm to a
+#                    temporary Kubernetes cluster (kind) and run smoke tests,
+#                    then (optional) deploy to your own cluster via a self-hosted runner
+#   Tag v1.2      -> same, images also tagged 1.2
+#
+# Required repository secrets:  DOCKERHUB_USERNAME, DOCKERHUB_TOKEN
+# Optional repository variable: DEPLOY_SELF_HOSTED = true  (enables the last job)
+name: CI/CD – Docker Hub + Kubernetes
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  NAMESPACE: m2-project
+
+jobs:
+  # ------------------------------------------------------------------
+  lint:
+    name: Lint Helm chart and manifests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: azure/setup-helm@v4
+      - name: helm lint
+        run: helm lint helm/taskflow
+      - name: Render the chart
+        run: helm template taskflow helm/taskflow -n "$NAMESPACE" > rendered.yaml
+      - name: Validate manifests against the Kubernetes schema
+        run: |
+          curl -sSL https://github.com/yannh/kubeconform/releases/download/v0.7.0/kubeconform-linux-amd64.tar.gz | tar xz
+          ./kubeconform -strict -summary k8s/ rendered.yaml
+
+  # ------------------------------------------------------------------
+  build:
+    name: Build and push ${{ matrix.service }}
+    needs: lint
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        service: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: docker/setup-qemu-action@v3      # build arm64 images (Apple Silicon / ARM VMs)
+      - uses: docker/setup-buildx-action@v3
+
+      - name: Image tags
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: docker.io/${{ secrets.DOCKERHUB_USERNAME }}/taskflow-${{ matrix.service }}
+          tags: |
+            type=raw,value=latest,enable={{is_default_branch}}
+            type=match,pattern=v(.*),group=1
+            type=sha,prefix=sha-,format=short
+
+      - name: Log in to Docker Hub
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Build (and push unless this is a pull request)
+        uses: docker/build-push-action@v6
+        with:
+          context: ./${{ matrix.service }}
+          platforms: linux/amd64,linux/arm64
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: APP_VERSION=${{ steps.meta.outputs.version }}
+          cache-from: type=gha,scope=${{ matrix.service }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.service }}
+
+  # ------------------------------------------------------------------
+  deploy-test:
+    name: Deploy to a test cluster (kind) and smoke test
+    needs: build
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: azure/setup-helm@v4
+
+      - name: Create Kubernetes cluster (kind)
+        uses: helm/kind-action@v1
+        with:
+          cluster_name: ci
+
+      - name: Cluster info
+        run: |
+          kubectl cluster-info
+          kubectl get nodes -o wide
+
+      - name: Deploy with Helm (images built in this run)
+        run: |
+          TAG="sha-${GITHUB_SHA::7}"
+          helm upgrade --install taskflow helm/taskflow \
+            --namespace "$NAMESPACE" --create-namespace \
+            --set frontend.image.repository=${{ secrets.DOCKERHUB_USERNAME }}/taskflow-frontend \
+            --set backend.image.repository=${{ secrets.DOCKERHUB_USERNAME }}/taskflow-backend \
+            --set frontend.image.tag="$TAG" --set backend.image.tag="$TAG" \
+            --set replicaCount=2 --set ingress.enabled=false \
+            --set secrets.dbPassword="ci-$GITHUB_RUN_ID" \
+            --wait --timeout 5m
+
+      - name: Show resources
+        if: always()
+        run: kubectl get all,configmap,secret,pvc -n "$NAMESPACE"
+
+      - name: Smoke test through the frontend Service
+        run: |
+          kubectl port-forward -n "$NAMESPACE" svc/taskflow-frontend 8080:80 &
+          sleep 5
+          curl -fsS localhost:8080/ | grep -q "TaskFlow"
+          curl -fsS localhost:8080/api/health
+          curl -fsS -X POST localhost:8080/api/tasks \
+            -H 'Content-Type: application/json' -d '{"title":"CI smoke test"}'
+          curl -fsS localhost:8080/api/stats | grep -q '"total":1'
+          echo "Smoke test passed"
+
+      - name: Logs on failure
+        if: failure()
+        run: |
+          kubectl describe pods -n "$NAMESPACE"
+          kubectl logs -n "$NAMESPACE" -l app.kubernetes.io/component=backend --tail=50
+
+  # ------------------------------------------------------------------
+  # Deploys to YOUR cluster (minikube on the Mac or K3s in the VM).
+  # GitHub's cloud runners cannot reach a laptop/VM, so this job runs on a
+  # self-hosted runner installed on that machine (see README, section 11).
+  deploy:
+    name: Deploy to my cluster (self-hosted runner)
+    needs: deploy-test
+    if: github.ref == 'refs/heads/main' && vars.DEPLOY_SELF_HOSTED == 'true'
+    runs-on: self-hosted
+    environment: production
+    steps:
+      - uses: actions/checkout@v5
+      - name: Deploy with Helm
+        run: |
+          TAG="sha-${GITHUB_SHA::7}"
+          helm upgrade --install taskflow helm/taskflow \
+            --namespace m2-helm --create-namespace \
+            --set frontend.image.tag="$TAG" --set backend.image.tag="$TAG" \
+            --set secrets.dbPassword="${{ secrets.DB_PASSWORD }}" \
+            --wait --timeout 5m
+          kubectl rollout status deploy/taskflow-backend -n m2-helm
+          kubectl rollout status deploy/taskflow-frontend -n m2-helm
+          helm history taskflow -n m2-helm
