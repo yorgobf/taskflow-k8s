@@ -1,4 +1,4 @@
-# Routes http://taskflow.local to the frontend Service. No ingressClassName:
+# Routes HTTP traffic to the frontend Service. No ingressClassName:
 # the cluster's default class is used (minikube: nginx addon, K3s: Traefik),
 # so the same file works on both.
 apiVersion: networking.k8s.io/v1
@@ -8,8 +8,19 @@ metadata:
   namespace: m2-project
 spec:
   rules:
+    # http://taskflow.local (minikube: 127.0.0.1 in /etc/hosts + "minikube tunnel")
     - host: taskflow.local
       http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: frontend
+                port:
+                  number: 80
+    # Any other host name or a plain IP address (e.g. http://<EC2-public-IP> on K3s)
+    - http:
         paths:
           - path: /
             pathType: Prefix
