@@ -36,9 +36,9 @@ Browser ──► Ingress (taskflow.local) ──► frontend Service ──► 
 │   ├── 04-postgres.yaml      database Deployment + ClusterIP Service
 │   ├── 05-backend.yaml       backend Deployment (3 replicas) + ClusterIP Service
 │   ├── 06-frontend.yaml      frontend Deployment (3 replicas) + NodePort Service
-│   └── 07-ingress.yaml       Ingress for taskflow.local
+│   └── 07-ingress.yaml       Ingress for taskflow.local (and any host/IP)
 ├── helm/taskflow/            Helm chart (section 10)
-├── docs/k3s.md               K3s on an Ubuntu VirtualBox VM (section 9)
+├── docs/k3s.md               K3s on an Ubuntu EC2 instance (section 9)
 └── .github/workflows/        CI/CD pipeline (section 11)
 ```
 
@@ -257,7 +257,7 @@ curl http://taskflow.local/api/info                           # "version":"1.0"
 
 ## 9. K3s
 
-See **[docs/k3s.md](docs/k3s.md)**. It covers the Ubuntu VM in VirtualBox, installing K3s, connecting kubectl from the Mac, deploying the same `k8s/` manifests (Traefik Ingress and local-path PVC) and testing from the host.
+See **[docs/k3s.md](docs/k3s.md)**. K3s runs on an **Ubuntu EC2 instance** (instead of a local VirtualBox VM, since the development machine is an Apple Silicon Mac). The guide covers creating the server, installing K3s, connecting kubectl from the Mac, deploying the same `k8s/` manifests (Traefik Ingress and local-path PVC) and testing from the host.
 
 ## 10. Helm
 

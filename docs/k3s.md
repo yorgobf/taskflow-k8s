@@ -1,65 +1,59 @@
-# Section 9 – Deploying TaskFlow on K3s (Ubuntu VM in VirtualBox)
+# Section 9 – Deploying TaskFlow on K3s (Ubuntu on AWS EC2)
 
 K3s is a lightweight, certified Kubernetes distribution. It ships with
 **Traefik** as the default Ingress controller and the **local-path**
 StorageClass, so the manifests in [`k8s/`](../k8s) work without changes.
 
-## 1. Create the VM
+The Ubuntu Linux environment is an **AWS EC2 instance** instead of a local
+VirtualBox VM (the development machine is an Apple Silicon Mac). The steps after
+"Create the server" are the same on any Ubuntu machine or VM.
+
+## 1. Create the server (AWS Console → EC2 → Launch instance)
 
 | Setting | Value |
 |---|---|
-| ISO | Ubuntu Server 24.04 LTS — **ARM64** on Apple Silicon Macs, AMD64 on Intel/Windows |
-| CPU / RAM / Disk | 2 vCPU / 4 GB / 20 GB |
-| Adapter 1 | NAT (internet access) |
-| Adapter 2 | **Host-only** (`vboxnet0`, 192.168.56.0/24), so the Mac can reach the VM |
+| Name | `taskflow-k3s` |
+| AMI | **Ubuntu Server 24.04 LTS** (64-bit x86) |
+| Instance type | **t3.small** (2 vCPU, 2 GB RAM). 1 GB types are too small for K3s + the app |
+| Key pair | an existing key pair (e.g. `taskflow-key`) or a new one; keep the `.pem` |
+| Storage | 20 GB gp3 |
+| Security group | inbound rules below |
 
-> Apple Silicon needs VirtualBox 7.1 or newer: `brew install --cask virtualbox`
+| Port | Source | Purpose |
+|---|---|---|
+| 22 (SSH) | My IP | administration |
+| 6443 (TCP) | My IP | Kubernetes API, for `kubectl` from the Mac |
+| 80 (HTTP) | My IP (or anywhere) | the application through the Traefik Ingress |
+| 30080 (TCP) | My IP | optional: the frontend NodePort |
 
-During the Ubuntu install, enable **OpenSSH server**. After the first boot, find the
-host-only IP address (for example `192.168.56.10`):
+Note the instance's **Public IPv4 address**, written as `<EC2-IP>` below.
+It changes when the instance is stopped and started, unless you attach an Elastic IP.
 
-```bash
-ip -4 addr show | grep 192.168.56
-```
-
-If the second adapter has no IP address, add it to netplan:
-
-```bash
-sudo tee /etc/netplan/60-hostonly.yaml >/dev/null <<'EOF'
-network:
-  version: 2
-  ethernets:
-    enp0s8:            # check the name with: ip link
-      dhcp4: true
-EOF
-sudo netplan apply
-```
-
-## 2. Install K3s (inside the VM)
+## 2. Install K3s (on the server)
 
 ```bash
-ssh <user>@192.168.56.10
+chmod 400 ~/.ssh/taskflow-key.pem
+ssh -i ~/.ssh/taskflow-key.pem ubuntu@<EC2-IP>
 
-curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="--tls-san 192.168.56.10 --write-kubeconfig-mode 644" sh -
+# --tls-san adds the public IP to the API certificate so kubectl on the Mac can connect
+curl -sfL https://get.k3s.io | INSTALL_K3S_EXEC="--tls-san <EC2-IP> --write-kubeconfig-mode 644" sh -
 
-sudo systemctl status k3s        # Active: active (running)
+sudo systemctl status k3s        # active (running)
 kubectl get nodes                # K3s bundles kubectl
+exit
 ```
-
-`--tls-san` adds the VM's IP address to the API server certificate, so kubectl on the Mac can connect.
 
 ## 3. Configure kubectl on the Mac to talk to K3s
 
 ```bash
-# copy the kubeconfig from the VM and point it at the VM's IP address
-scp <user>@192.168.56.10:/etc/rancher/k3s/k3s.yaml ~/.kube/k3s.yaml
-sed -i '' 's/127.0.0.1/192.168.56.10/' ~/.kube/k3s.yaml
-sed -i '' 's/: default/: k3s/g' ~/.kube/k3s.yaml      # rename the context "default" -> "k3s"
+scp -i ~/.ssh/taskflow-key.pem ubuntu@<EC2-IP>:/etc/rancher/k3s/k3s.yaml ~/.kube/k3s.yaml
+sed -i '' 's/127.0.0.1/<EC2-IP>/; s/: default/: k3s/g' ~/.kube/k3s.yaml   # server address + context name "k3s"
 
 # merge it with the existing config (minikube) and switch to it
+cp ~/.kube/config ~/.kube/config.backup
 KUBECONFIG=~/.kube/config:~/.kube/k3s.yaml kubectl config view --flatten > /tmp/kubeconfig \
   && mv /tmp/kubeconfig ~/.kube/config && chmod 600 ~/.kube/config
-kubectl config get-contexts
+kubectl config get-contexts           # minikube and k3s
 kubectl config use-context k3s
 ```
 
@@ -76,7 +70,7 @@ kubectl get pods -n kube-system   # coredns, traefik, local-path-provisioner, me
 
 ## 5. Deploy TaskFlow
 
-The same manifests as on minikube: Namespace, ConfigMap, Secret, PVC, Deployments, Services and Ingress.
+These are the same manifests as on minikube: Namespace, ConfigMap, Secret, PVC, Deployments, Services and Ingress.
 
 ```bash
 kubectl apply -f k8s/
@@ -85,31 +79,19 @@ kubectl rollout status deploy/backend  -n m2-project
 kubectl rollout status deploy/frontend -n m2-project
 ```
 
-The images are multi-arch (amd64 + arm64), so they run on an ARM VM too.
-
-Or with Helm (install Helm on the Mac with `brew install helm`):
-
-```bash
-helm upgrade --install taskflow ./helm/taskflow -n m2-helm --create-namespace \
-  --set secrets.dbPassword='MyStrongPass'
-```
-
 ## 6. Test from the host machine (the Mac)
 
 ```bash
-# Ingress (Traefik listens on ports 80/443 of the VM)
-echo "192.168.56.10 taskflow.local helm.taskflow.local" | sudo tee -a /etc/hosts
-curl http://taskflow.local/api/health
-open http://taskflow.local
-
-# NodePort alternative
-curl http://192.168.56.10:30080/api/info
+curl http://<EC2-IP>/api/health        # Ingress (Traefik, port 80)
+curl http://<EC2-IP>/api/info
+curl http://<EC2-IP>:30080/api/health  # NodePort alternative
+open http://<EC2-IP>
 ```
 
-## Cleanup
+## 7. Switch back to minikube and clean up
 
 ```bash
-kubectl delete -f k8s/
-# uninstall K3s entirely (inside the VM)
-/usr/local/bin/k3s-uninstall.sh
+kubectl config use-context minikube
+
+# when done: stop or terminate the instance in the EC2 console (it costs money while running)
 ```
